@@ -1,0 +1,16 @@
+# Node and Vercel local files
+node_modules/
+.vercel/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+
+# Original source clips are not required by the deployed app.
+video/*.webm
+video/*.mov
+video/*.avi

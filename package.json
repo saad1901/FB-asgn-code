@@ -1,0 +1,11 @@
+{
+  "name": "sentinel-drone-security-demo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vercel dev"
+  },
+  "devDependencies": {
+    "vercel": "^41.7.3"
+  }
+}
