@@ -1,20 +1,24 @@
 # Sentinel drone security prototype
 
-Static, dependency-free Vercel app with one Node serverless function. `index.html` is the analyst dashboard; `camera.html` is a camera and vision analysis page.
-
-## Deploy
+Vite frontend deployed on Vercel, with a separate FastAPI vision service. The browser API URL is injected at build time. Operators can save an editable monitoring prompt; the vision model uses function tools to log events and raise prompt-matched alerts.
 
 ## Run locally
 
-1. Install Node.js 20 or newer.
-2. Run `npm install`.
-3. Copy `.env.example` to `.env.local` and add your `GROQ_API_KEY`.
-4. Run `npm run dev`, then open the local URL printed by Vercel (usually `http://localhost:3000`).
+1. Install Python 3.10+, Node.js 20+, and uv.
+2. In `fastapi/`, run `uv sync`.
+3. Copy `fastapi/.env.example` to `fastapi/.env` and add `GROQ_API_KEY`.
+4. From the project root, run `cd fastapi`, then `uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000`.
+5. Copy root `.env.example` to `.env.local`; its endpoint defaults to `http://localhost:8000/analyze`.
+6. In another terminal run `npm install` and `npm run dev`; open the URL Vite prints (usually `http://localhost:5173`).
 
-The local server uses Vercel's runtime so `/api/analyze` works locally too. `.env.local`, `.vercel/`, and `node_modules/` are ignored by Git.
+FastAPI provides `/detect` for frequent local object detection and `/analyze` for prompt-aware vision/tool calls. The Groq key stays in FastAPI’s environment.
 
 ## Deploy
 
-Push this project to GitHub and import the repository in Vercel, or deploy the repository from the Vercel dashboard. No build command or output directory is needed. Add `GROQ_API_KEY` or `OPENROUTER_API_KEY` in Vercel Project Settings → Environment Variables, then redeploy. Groq is the default provider. Optional model overrides: `GROQ_VISION_MODEL`, `OPENROUTER_VISION_MODEL`; optional provider default: `VISION_PROVIDER` (`groq` or `openrouter`). The dashboard and video player are both on `/`.
+Push the repository to GitHub and import it into Vercel. Vercel builds with `npm run build`. Deploy `fastapi/` to a Python host and configure `GROQ_API_KEY` there. In Vercel Project Settings → Environment Variables, set `VITE_VISION_API_URL` to the FastAPI `/analyze` URL and redeploy. The frontend derives `/detect` from that URL. Keep the provider key only on the FastAPI host.
 
-The two supplied CCTV clips are joined as `video/facility-surveillance-joined.mp4` and load by default on `/camera`. Press Start surveillance to loop playback and sample frames (default every four seconds) for the configured vision API. You can also choose a different local video; that file stays in the browser. Returned descriptions, objects, and alert decisions are forwarded to the open dashboard tab and indexed in browser local storage (up to 500 records). The app does not connect to a real drone or provide a real-time security service.
+## Detection and alert behavior
+
+The joined CCTV video loads on the main page. YOLO26n checks COCO classes every two seconds and assigns track IDs. New tracks, person dwell (10 seconds), and tracks leaving view become compact events. Routine detections are indexed without LLM calls. The vision model only receives event frames and metadata and can call event/vehicle logging tools. FastAPI evaluates an explicit `if ... alert` clause from the saved prompt against the extracted facts and emits a deterministic alert action. Frame results are kept in browser localStorage, up to 500 records.
+
+The detector downloads its model weights on first use and runs on CPU by default. Ultralytics YOLO26n is AGPL-3.0 licensed; review [Ultralytics’ licensing FAQ](https://docs.ultralytics.com/help/FAQ/) before using this deployed app beyond the assignment prototype. This app does not connect to a real drone or provide production security monitoring.

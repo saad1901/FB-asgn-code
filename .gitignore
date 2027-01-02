@@ -11,6 +11,6 @@ pnpm-debug.log*
 !.env.example
 
 # Original source clips are not required by the deployed app.
-video/*.webm
-video/*.mov
-video/*.avi
+# video/*.webm
+# video/*.mov
+# video/*.avi

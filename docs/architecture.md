@@ -1,26 +1,15 @@
-# Architecture
+# Sentinel architecture
 
 ```text
-Webcam / uploaded image / simulated frame description
-          + timestamp, GPS, altitude, heading
-                         |
-                         v
-             Browser camera capture UI
-                         |
-              POST /api/analyze (Vercel)
-             key held in server environment
-                         |
-             Groq or OpenRouter vision model
-                         |
-  structured JSON: caption, objects, activity, risk, alert
-                         |
-       browser frame/event index + dashboard views
+Video frame every 2 seconds → YOLO detection → IoU tracker → frame index
+                                      ↓ event only
+                         VLM investigation + tool calls
+                                      ↓
+                      event log / prompt-matched alert
 ```
 
-The browser captures a frame on demand. The Vercel function validates the request, appends telemetry and time as context, and calls an OpenAI-compatible vision chat completion API. The model is asked for JSON with per-object labels and confidence, a concise caption, and an alert decision. The browser keeps an indexed record with the returned objects and sends the event to an open dashboard tab via same-origin storage events. The dashboard filters records by object, location, description, and timestamp.
+Vite injects `VITE_VISION_API_URL` at build time. FastAPI keeps the provider key server-side. The browser posts every sampled frame to `/detect`; YOLO26n returns supported object labels, boxes, and confidence scores. An IoU tracker maintains IDs within a browser session and emits events for new tracks, person dwell after 10 seconds, and tracks leaving view. Routine detections are indexed without an LLM request.
 
-For a production deployment, replace browser-only storage with a durable event store (Postgres or a time-series/document store), use a queue for frame inference, deduplicate detections across adjacent frames with tracking IDs, store media in object storage, and deliver alerts through a server-side notification service. Add authentication, retention controls, rate limits, and human review for consequential alerts. This prototype performs on-demand frame analysis rather than continuous video inference.
+Only event frames plus compact metadata go to `/analyze`. The vision model receives the saved operator prompt and representative image, then can call tools to log a general security event or vehicle type/color/plate. FastAPI evaluates explicit `if ... alert` prompt clauses against those extracted facts and raises alerts deterministically. Event and frame summaries are retained in browser localStorage.
 
-## AI sanity check
-
-The design keeps provider credentials server-side and sends only sampled frames, which reduces key exposure and inference volume. It does not claim identity recognition, and it carries frame time and telemetry separately from visual evidence. A single-frame model cannot establish that someone is loitering; a real loitering rule must correlate person detections at the same zone over a time window. The current demo alert prompt is therefore illustrative and should be treated as a review suggestion, not a verified alarm.
+The tracker is in-memory per FastAPI process; multi-worker deployments need shared tracker state. YOLO only recognizes its trained classes, and plate text must not be guessed. The simple prompt-condition parser supports explicit `if/when … alert` clauses; complex natural-language policies need a reviewable structured rule builder. For production, add persistent storage, shared tracking state, authentication, retention controls, and reviewed notification delivery.
