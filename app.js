@@ -357,7 +357,7 @@ $('logFilters')?.addEventListener('click', event => {
 $('exportLogsJson')?.addEventListener('click', () => {
   const logs = readLogs();
   if (!logs.length) return;
-  downloadFile(`sentinel-footage-logs-${Date.now()}.json`, JSON.stringify(logs, null, 2), 'application/json');
+  downloadFile(`security-analyst-footage-logs-${Date.now()}.json`, JSON.stringify(logs, null, 2), 'application/json');
 });
 
 $('exportLogsCsv')?.addEventListener('click', () => {
@@ -368,7 +368,7 @@ $('exportLogsCsv')?.addEventListener('click', () => {
     ['time', 'video_time_s', 'source', 'type', 'severity', 'message'].join(','),
     ...logs.map(l => [l.time, l.videoTime, l.source, l.type, l.severity || '', l.message].map(esc).join(',')),
   ];
-  downloadFile(`sentinel-footage-logs-${Date.now()}.csv`, rows.join('\n'), 'text/csv;charset=utf-8');
+  downloadFile(`security-analyst-footage-logs-${Date.now()}.csv`, rows.join('\n'), 'text/csv;charset=utf-8');
 });
 
 $('clearLogs')?.addEventListener('click', () => {

@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / '.env', override=True)
 
-app = FastAPI(title="Sentinel Vision API", version="1.0.0")
+app = FastAPI(title="Security Analyst API", version="1.0.0")
 detector = None
 detector_lock = threading.Lock()
 predict_lock = threading.Lock()
@@ -444,7 +444,7 @@ async def analyze(request: AnalyzeRequest):
         content.append({"type": "image_url", "image_url": {"url": request.image, "detail": "high"}})
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     if provider == "openrouter":
-        headers.update({"HTTP-Referer": os.getenv("APP_ORIGIN", "http://localhost:3000"), "X-Title": "Sentinel Drone Analyst"})
+        headers.update({"HTTP-Referer": os.getenv("APP_ORIGIN", "http://localhost:3000"), "X-Title": "Security Analyst"})
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(
@@ -578,7 +578,7 @@ async def summarize(request: SummarizeRequest):
 
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     if provider == "openrouter":
-        headers.update({"HTTP-Referer": os.getenv("APP_ORIGIN", "http://localhost:3000"), "X-Title": "Sentinel Drone Analyst"})
+        headers.update({"HTTP-Referer": os.getenv("APP_ORIGIN", "http://localhost:3000"), "X-Title": "Security Analyst"})
     try:
         async with httpx.AsyncClient(timeout=45) as client:
             response = await client.post(
