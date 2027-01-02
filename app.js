@@ -1,3 +1,5 @@
+import { apiBaseUrl, startBackendHealthMonitor } from './backend-health.js';
+
 const $ = id => document.getElementById(id);
 const defaultPrompt = 'Monitor this camera feed for anything relevant to the watch tags and these instructions. Describe what is clearly visible—objects, colors, counts, actions, and any readable text. Log notable events using the available tools. Raise a security alert only when a clear concern or rule in these instructions is visibly satisfied, including the frame time and visual evidence. Do not guess details that are not visible.';
 const defaultWatchTags = ['car', 'person'];
@@ -209,9 +211,6 @@ function readFrames() {
   }
 }
 
-const rawApiUrl = (import.meta.env.VITE_VISION_API_URL || (import.meta.env.DEV ? 'http://localhost:8000/analyze' : '')).trim();
-const apiBaseUrl = rawApiUrl ? rawApiUrl.replace(/\/+$/, '').replace(/\/analyze$/i, '') : '';
-const healthUrl = apiBaseUrl ? `${apiBaseUrl}/health` : '';
 const summarizeUrl = apiBaseUrl ? `${apiBaseUrl}/summarize` : '';
 const promptsUrl = apiBaseUrl ? `${apiBaseUrl}/prompts` : '';
 
@@ -409,37 +408,6 @@ $('generateFootageSummary')?.addEventListener('click', async () => {
   }
 });
 
-async function checkBackend() {
-  const el = $('connectionStatus');
-  if (!el) return;
-  if (!healthUrl) {
-    el.className = 'connection offline';
-    el.innerHTML = '<i></i> API URL MISSING';
-    return;
-  }
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
-    const response = await fetch(healthUrl, { signal: controller.signal });
-    clearTimeout(timeout);
-    if (!response.ok) throw Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    const hasProvider = Boolean(data?.providers?.groq || data?.providers?.openrouter);
-    if (data?.ok && hasProvider) {
-      el.className = 'connection';
-      el.innerHTML = '<i></i> SYSTEM READY';
-    } else if (data?.ok) {
-      el.className = 'connection checking';
-      el.innerHTML = '<i></i> NO API KEY';
-    } else {
-      throw Error('Unhealthy response');
-    }
-  } catch {
-    el.className = 'connection offline';
-    el.innerHTML = '<i></i> BACKEND OFFLINE';
-  }
-}
-
 function refresh() {
   const frames = readFrames();
   if ($('clock')) {
@@ -546,6 +514,5 @@ window.addEventListener('storage', e => {
 window.addEventListener('sentinel:frames-updated', refresh);
 window.addEventListener('sentinel:logs-updated', refresh);
 setInterval(refresh, 1500);
-setInterval(checkBackend, 30000);
 refresh();
-checkBackend();
+startBackendHealthMonitor();

@@ -1,3 +1,5 @@
+import { startBackendHealthMonitor } from './backend-health.js';
+
 const $ = id => document.getElementById(id);
 const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -161,3 +163,4 @@ $('frameSearch').oninput = render;
 $('objectFilter').onchange = render;
 window.addEventListener('storage', e => { if (e.key === 'sentinel-frame-index') render(); });
 render();
+startBackendHealthMonitor();
