@@ -6,14 +6,17 @@
   <title>Sentinel · Live monitor</title>
   <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body class="monitor-page">
   <nav class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="/">
-        <span class="brand-mark">S</span>
-        <span>SENTINEL</span>
-        <small>LIVE MONITOR</small>
-      </a>
+      <div class="topbar-left">
+        <a class="brand" href="/">
+          <span class="brand-mark">S</span>
+          <span>SENTINEL</span>
+          <small>LIVE MONITOR</small>
+        </a>
+        <div class="heading-clock" id="clock"></div>
+      </div>
       <div class="nav-right">
         <span class="connection checking" id="connectionStatus"><i></i> CHECKING API</span>
         <a class="nav-action" href="frames.html" id="navSearchFrames">
@@ -28,170 +31,172 @@
     </div>
   </nav>
 
-  <main class="shell">
-    <header class="page-heading">
-      <div>
-        <div class="kicker">SURVEILLANCE / LIVE FEED</div>
-        <h1>Live monitor</h1>
-        <p>Live object tracking, prompt-aware vision analysis, and searchable frame history.</p>
-      </div>
-      <div class="heading-clock" id="clock"></div>
-    </header>
-
-    <section class="monitor-grid">
-      <article class="video-card">
-        <div class="card-heading">
-          <div>
-            <div class="kicker">CAMERA 01</div>
-            <h2 id="videoTitle">Facility Surveillance Joined</h2>
-          </div>
-          <span class="live-badge" id="liveBadge">READY</span>
-        </div>
-        <div class="video-stage">
-          <video id="player" src="video/facility-surveillance-joined.mp4" playsinline loop preload="metadata"></video>
-        </div>
-        <div class="player-controls">
-          <button class="button button-primary" id="startInline">▶ Start surveillance</button>
-          <button class="button button-muted" id="stopInline" disabled>■ Stop</button>
-          <select id="interval" aria-label="Frame sampling interval">
-            <option value="2" selected>Every 2 seconds</option>
-            <option value="4">Every 4 seconds</option>
-            <option value="8">Every 8 seconds</option>
-          </select>
-          <button type="button" class="button button-upload" id="openVideoModal">Load another video</button>
-          <input type="file" id="videoFile" accept="video/mp4,video/webm,video/quicktime,video/*" hidden>
-        </div>
-        <div class="status-line" id="analysisStatus">Ready. Start surveillance to play the video and analyze frames.</div>
-      </article>
-
-      <aside class="side-column">
-        <article class="summary-card">
+  <main class="shell monitor-shell">
+    <section class="console-grid">
+      <!-- Left Column: Live Video + Prompt/Tags Dock -->
+      <div class="console-main">
+        <article class="video-card no-video" id="videoCard">
           <div class="card-heading">
-            <div>
-              <div class="kicker">LIVE SUMMARY</div>
-              <h2>What the camera sees</h2>
+            <div class="video-title-wrap">
+              <div class="kicker">CAMERA 01</div>
+              <h2 id="videoTitle">Select a video</h2>
             </div>
-            <span class="pulse"></span>
+            <span class="live-badge" id="liveBadge">SELECT</span>
+          </div>
+          <div class="video-stage">
+            <video id="player" playsinline preload="metadata"></video>
+            <div class="inline-picker" id="inlineVideoPicker" aria-label="Available videos">
+              <div class="inline-picker-head">
+                <div>
+                  <span class="kicker">VIDEO LIBRARY</span>
+                  <span class="inline-picker-sub" id="inlinePickerCount">Choose a feed to monitor</span>
+                </div>
+                <button type="button" class="mini-btn" id="inlineUploadBtn">+ Upload video</button>
+              </div>
+              <div class="inline-picker-grid" id="inlineVideoGrid"></div>
+            </div>
+          </div>
+          <div class="player-bar">
+            <div class="player-controls">
+              <button class="button button-primary" id="startInline" disabled>▶ Start</button>
+              <button class="button button-muted" id="stopInline" disabled>■ Stop</button>
+              <select id="interval" aria-label="Frame sampling interval">
+                <option value="2" selected>Every 2s</option>
+                <option value="4">Every 4s</option>
+                <option value="8">Every 8s</option>
+              </select>
+              <button type="button" class="button button-upload" id="openVideoModal">Switch video</button>
+              <input type="file" id="videoFile" accept="video/mp4,video/webm,video/quicktime,video/*" hidden>
+            </div>
+            <div class="status-line" id="analysisStatus">Choose a video above to begin monitoring.</div>
+          </div>
+        </article>
+
+        <section class="prompt-card prompt-dock" aria-label="Monitoring instructions and watch tags">
+          <div class="prompt-dock-grid">
+            <div class="dock-tags">
+              <div class="tags-header">
+                <label class="kicker" for="watchTagInput">WATCH TAGS</label>
+                <span class="tags-hint">Empty = forward all</span>
+              </div>
+              <div class="tag-input-row">
+                <div class="tag-chips" id="watchTagList" aria-live="polite"></div>
+                <input id="watchTagInput" type="text" placeholder="Add tag (person, car, weapon)…" autocomplete="off">
+                <button type="button" class="button button-muted" id="addWatchTag">+ Add</button>
+              </div>
+              <div class="tag-suggestions" id="tagSuggestions" aria-label="Quick add watch tags">
+                <button type="button" class="suggestion-chip" data-tag="car">car</button>
+                <button type="button" class="suggestion-chip" data-tag="person">person</button>
+                <button type="button" class="suggestion-chip" data-tag="truck">truck</button>
+                <button type="button" class="suggestion-chip" data-tag="bike">bike</button>
+                <button type="button" class="suggestion-chip" data-tag="bus">bus</button>
+                <button type="button" class="suggestion-chip" data-tag="backpack">backpack</button>
+                <button type="button" class="suggestion-chip" data-tag="weapon">weapon</button>
+                <button type="button" class="suggestion-chip" data-tag="suitcase">suitcase</button>
+              </div>
+            </div>
+
+            <div class="dock-prompt">
+              <div class="dock-prompt-head">
+                <label class="kicker prompt-label" for="operatorPrompt">MONITORING PROMPT &amp; ALERT RULES</label>
+                <div class="dock-prompt-meta">
+                  <span id="promptSaved" class="saved-state">SAVED</span>
+                  <button class="button button-primary dock-save-btn" id="savePrompt">Save</button>
+                </div>
+              </div>
+              <textarea id="operatorPrompt" rows="3" aria-label="Editable monitoring prompt"></textarea>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Live Snapshot + Tabbed Feed / Alerts / Summary -->
+      <aside class="console-side">
+        <article class="summary-card snapshot-card">
+          <div class="card-heading">
+            <div class="snapshot-head-left">
+              <span class="pulse"></span>
+              <span class="kicker">LIVE SNAPSHOT</span>
+            </div>
+            <div class="snapshot-head-right">
+              <span class="quiet snapshot-count" id="indexedCountLabel">0 frames</span>
+              <a class="inline-history-link" href="frames.html">Frames →</a>
+            </div>
           </div>
           <p class="summary-text" id="latestSummary">Start surveillance to see frame summaries here.</p>
           <div class="summary-meta" id="latestMeta">No frames analyzed yet</div>
           <div class="detected">
-            <div class="kicker">LATEST OBJECTS</div>
             <div id="latestObjects" class="object-list">
               <span class="quiet">Waiting for detections</span>
             </div>
           </div>
-          <div class="summary-footer">
-            <span class="quiet" id="indexedCountLabel">0 frames captured</span>
-            <a class="inline-history-link" href="frames.html">View frame images →</a>
-          </div>
         </article>
 
-        <article class="alerts-card">
-          <div class="card-heading">
-            <div>
-              <div class="kicker">SYSTEM ALERTS</div>
-              <h2>Needs attention</h2>
-            </div>
-            <div class="alerts-head-actions">
-              <button type="button" class="clear-all-alerts" id="clearAllAlerts" disabled>Clear all</button>
+        <article class="intel-card">
+          <div class="intel-tabs" role="tablist" aria-label="Monitor panels">
+            <button type="button" class="intel-tab active" role="tab" aria-selected="true" data-intel-tab="feed">
+              <span>Activity feed</span>
+            </button>
+            <button type="button" class="intel-tab" role="tab" aria-selected="false" data-intel-tab="alerts">
+              <span>Alerts</span>
               <span class="alert-count" id="alertCount">0</span>
+            </button>
+            <button type="button" class="intel-tab" role="tab" aria-selected="false" data-intel-tab="summary">
+              <span>AI summary</span>
+            </button>
+          </div>
+
+          <!-- Feed Panel -->
+          <div class="intel-panel active" data-intel-panel="feed" role="tabpanel">
+            <div class="panel-toolbar">
+              <div class="log-filters" id="logFilters" role="tablist" aria-label="Filter footage logs">
+                <button type="button" class="log-filter active" data-log-filter="all">All</button>
+                <button type="button" class="log-filter" data-log-filter="observation">VLM</button>
+                <button type="button" class="log-filter" data-log-filter="vehicle">Vehicles</button>
+                <button type="button" class="log-filter" data-log-filter="event">Events</button>
+                <button type="button" class="log-filter" data-log-filter="alert">Alerts</button>
+              </div>
+              <div class="logs-toolbar">
+                <button type="button" class="mini-btn" id="exportLogsJson" disabled>JSON</button>
+                <button type="button" class="mini-btn" id="exportLogsCsv" disabled>CSV</button>
+                <button type="button" class="mini-btn mini-btn-danger" id="clearLogs" disabled>Clear</button>
+              </div>
+            </div>
+            <div class="activity-log-list" id="activityLogList">
+              <div class="quiet">No footage logs recorded yet.</div>
             </div>
           </div>
-          <div id="alertList" class="alert-list">
-            <div class="quiet">No alerts raised.</div>
+
+          <!-- Alerts Panel -->
+          <div class="intel-panel" data-intel-panel="alerts" role="tabpanel">
+            <div class="panel-toolbar">
+              <span class="kicker">NEEDS ATTENTION</span>
+              <button type="button" class="clear-all-alerts" id="clearAllAlerts" disabled>Clear all</button>
+            </div>
+            <div id="alertList" class="alert-list">
+              <div class="quiet">No alerts raised.</div>
+            </div>
+          </div>
+
+          <!-- AI Summary Panel -->
+          <div class="intel-panel" data-intel-panel="summary" role="tabpanel">
+            <div class="panel-toolbar">
+              <span class="kicker">FOOTAGE OVERVIEW</span>
+              <button type="button" class="button button-primary summary-gen-btn" id="generateFootageSummary">✦ Summarize</button>
+            </div>
+            <div class="footage-stats">
+              <div class="footage-stat"><span>FRAMES</span><strong id="footageFrames">0</strong></div>
+              <div class="footage-stat"><span>TRACKS</span><strong id="footageTracks">0</strong></div>
+              <div class="footage-stat"><span>LOGS</span><strong id="footageLogCount">0</strong></div>
+              <div class="footage-stat is-alert"><span>ALERTS</span><strong id="footageAlerts">0</strong></div>
+            </div>
+            <p class="footage-summary-text" id="footageSummaryText">Start surveillance to build a live summary of everything seen across the footage.</p>
+            <div id="footageHighlights" class="footage-highlights"></div>
+            <div class="footage-summary-meta" id="footageSummaryMeta">Auto-updates from recorded logs · click "Summarize" for an AI overview</div>
           </div>
         </article>
       </aside>
     </section>
-
-    <section class="insights-grid">
-      <article class="summary-log-card">
-        <div class="card-heading">
-          <div>
-            <div class="kicker">ONGOING FOOTAGE SUMMARY</div>
-            <h2>Context across the feed</h2>
-          </div>
-          <button type="button" class="button button-primary summary-gen-btn" id="generateFootageSummary">✦ Summarize footage</button>
-        </div>
-        <div class="footage-stats">
-          <div class="footage-stat"><span>FRAMES</span><strong id="footageFrames">0</strong></div>
-          <div class="footage-stat"><span>TRACKS</span><strong id="footageTracks">0</strong></div>
-          <div class="footage-stat"><span>LOGS</span><strong id="footageLogCount">0</strong></div>
-          <div class="footage-stat is-alert"><span>ALERTS</span><strong id="footageAlerts">0</strong></div>
-        </div>
-        <p class="footage-summary-text" id="footageSummaryText">Start surveillance to build a live summary of everything seen across the footage.</p>
-        <div id="footageHighlights" class="footage-highlights"></div>
-        <div class="footage-summary-meta" id="footageSummaryMeta">Auto-updates from recorded logs · click "Summarize footage" for an AI overview</div>
-      </article>
-
-      <article class="logs-card">
-        <div class="card-heading">
-          <div>
-            <div class="kicker">STORED ACTIVITY LOGS</div>
-            <h2>Ongoing footage log</h2>
-          </div>
-          <div class="logs-toolbar">
-            <button type="button" class="mini-btn" id="exportLogsJson" disabled>Export JSON</button>
-            <button type="button" class="mini-btn" id="exportLogsCsv" disabled>Export CSV</button>
-            <button type="button" class="mini-btn mini-btn-danger" id="clearLogs" disabled>Clear</button>
-          </div>
-        </div>
-        <div class="log-filters" id="logFilters" role="tablist" aria-label="Filter footage logs">
-          <button type="button" class="log-filter active" data-log-filter="all">All</button>
-          <button type="button" class="log-filter" data-log-filter="observation">VLM</button>
-          <button type="button" class="log-filter" data-log-filter="vehicle">Vehicles</button>
-          <button type="button" class="log-filter" data-log-filter="event">Events</button>
-          <button type="button" class="log-filter" data-log-filter="alert">Alerts</button>
-        </div>
-        <div class="activity-log-list" id="activityLogList">
-          <div class="quiet">No footage logs recorded yet.</div>
-        </div>
-      </article>
-    </section>
-
-    <section class="prompt-card">
-      <div class="prompt-top">
-        <div>
-          <div class="kicker">MONITORING INSTRUCTIONS</div>
-          <h2>What should Sentinel watch for?</h2>
-          <p>YOLO checks your watch tags first. Only matching event frames are sent to the vision model, which uses tool calling to log events and raise alerts directly from your prompt.</p>
-        </div>
-        <span id="promptSaved" class="saved-state">SAVED</span>
-      </div>
-
-      <div class="tags-section">
-        <div class="tags-header">
-          <label class="kicker" for="watchTagInput">WATCH TAGS · YOLO PRE-FILTER</label>
-          <span class="tags-hint">Only matching YOLO events go to the vision model · empty = forward all</span>
-        </div>
-        <div class="tag-input-row">
-          <div class="tag-chips" id="watchTagList" aria-live="polite"></div>
-          <input id="watchTagInput" type="text" placeholder="Type a tag (e.g. person, car, bike, weapon) and press Enter" autocomplete="off">
-          <button type="button" class="button button-muted" id="addWatchTag">+ Add</button>
-        </div>
-        <div class="tag-suggestions" id="tagSuggestions" aria-label="Quick add watch tags">
-          <span class="suggestions-label">Quick add:</span>
-          <button type="button" class="suggestion-chip" data-tag="car">car</button>
-          <button type="button" class="suggestion-chip" data-tag="person">person</button>
-          <button type="button" class="suggestion-chip" data-tag="truck">truck</button>
-          <button type="button" class="suggestion-chip" data-tag="bike">bike</button>
-          <button type="button" class="suggestion-chip" data-tag="bus">bus</button>
-          <button type="button" class="suggestion-chip" data-tag="backpack">backpack</button>
-          <button type="button" class="suggestion-chip" data-tag="weapon">weapon</button>
-          <button type="button" class="suggestion-chip" data-tag="suitcase">suitcase</button>
-        </div>
-      </div>
-
-      <label class="kicker prompt-label" for="operatorPrompt">VISION MODEL PROMPT &amp; ALERT RULES</label>
-      <textarea id="operatorPrompt" rows="4" aria-label="Editable monitoring prompt"></textarea>
-      <div class="prompt-actions">
-        <span>Supports any scene, object, color, action, or custom alert rule via VLM tool calling</span>
-        <button class="button button-primary" id="savePrompt">Save instructions</button>
-      </div>
-    </section>
-
-    <footer class="footnote">AI findings can be incomplete. Verify important events against the footage.</footer>
   </main>
 
   <div class="lightbox" id="videoModal" role="dialog" aria-modal="true" aria-labelledby="videoModalTitle">

@@ -8,13 +8,11 @@ from typing import Any
 
 import httpx
 import numpy as np
-import cv2
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
-from ultralytics import YOLO
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / '.env', override=True)
@@ -27,10 +25,51 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
     expose_headers=["Retry-After"],
 )
+
+PROMPTS_FILE = BASE_DIR / "prompts.json"
+prompts_lock = threading.Lock()
+DEFAULT_OPERATOR_PROMPT = (
+    "Monitor this camera feed for anything relevant to the watch tags and these instructions. "
+    "Describe what is clearly visible—objects, colors, counts, actions, and any readable text. "
+    "Log notable events using the available tools. Raise a security alert only when a clear concern "
+    "or rule in these instructions is visibly satisfied, including the frame time and visual evidence. "
+    "Do not guess details that are not visible."
+)
+
+
+def read_prompts_file() -> dict[str, Any]:
+    if not PROMPTS_FILE.exists():
+        return {"default_prompt": DEFAULT_OPERATOR_PROMPT, "videos": {}}
+    try:
+        data = json.loads(PROMPTS_FILE.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return {"default_prompt": DEFAULT_OPERATOR_PROMPT, "videos": {}}
+        default_prompt = str(data.get("default_prompt") or DEFAULT_OPERATOR_PROMPT).strip() or DEFAULT_OPERATOR_PROMPT
+        raw_videos = data.get("videos")
+        videos = (
+            {str(k): str(v).strip() for k, v in raw_videos.items() if str(k).strip() and str(v).strip()}
+            if isinstance(raw_videos, dict)
+            else {}
+        )
+        return {"default_prompt": default_prompt, "videos": videos}
+    except (OSError, ValueError):
+        return {"default_prompt": DEFAULT_OPERATOR_PROMPT, "videos": {}}
+
+
+def write_prompts_file(data: dict[str, Any]) -> None:
+    tmp_path = PROMPTS_FILE.with_suffix(".json.tmp")
+    tmp_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp_path.replace(PROMPTS_FILE)
+
+
+class PromptsUpdateRequest(BaseModel):
+    default_prompt: str | None = Field(default=None, max_length=6000)
+    filename: str | None = Field(default=None, max_length=255)
+    prompt: str | None = Field(default=None, max_length=6000)
 
 def resolve_model_path() -> str:
     configured = (os.getenv("YOLO_MODEL") or "yolo26n.pt").strip()
@@ -184,9 +223,13 @@ class SummarizeRequest(BaseModel):
 
 def detect_objects(image_data: str, confidence: float) -> list[dict[str, Any]]:
     global detector
+    import cv2
+
     if detector is None:
         with detector_lock:
             if detector is None:
+                from ultralytics import YOLO
+
                 detector = YOLO(resolve_model_path())
     try:
         encoded = image_data.split(",", 1)[1]
@@ -312,6 +355,33 @@ async def health():
             for name, config in PROVIDERS.items()
         },
     }
+
+
+@app.get("/prompts")
+async def get_prompts():
+    with prompts_lock:
+        return read_prompts_file()
+
+
+@app.put("/prompts")
+async def update_prompts(request: PromptsUpdateRequest):
+    with prompts_lock:
+        data = read_prompts_file()
+        if request.default_prompt is not None:
+            cleaned_default = request.default_prompt.strip()
+            if cleaned_default:
+                data["default_prompt"] = cleaned_default
+        if request.filename is not None:
+            fname = Path(request.filename).name.strip()
+            if not fname:
+                raise HTTPException(400, "Invalid video filename.")
+            cleaned_prompt = (request.prompt or "").strip()
+            if cleaned_prompt:
+                data["videos"][fname] = cleaned_prompt
+            else:
+                data["videos"].pop(fname, None)
+        write_prompts_file(data)
+        return data
 
 
 @app.post("/analyze")

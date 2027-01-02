@@ -69,14 +69,15 @@ if (prompt) {
     badge.classList.toggle('unsaved', !isSaved);
   };
 
-  $('savePrompt')?.addEventListener('click', () => {
+  $('savePrompt')?.addEventListener('click', async () => {
     const next = prompt.value.trim() || defaultPrompt;
+    const activeFile = window.__sentinelActiveVideoFile || null;
     try { localStorage.setItem('sentinel-operator-prompt', next); } catch {}
-    if (window.__sentinelActiveVideoFile) {
+    if (activeFile) {
       try {
         const all = JSON.parse(localStorage.getItem('sentinel-video-prompts') || '{}');
         const map = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
-        map[window.__sentinelActiveVideoFile] = next;
+        map[activeFile] = next;
         localStorage.setItem('sentinel-video-prompts', JSON.stringify(map));
       } catch {}
     }
@@ -85,6 +86,19 @@ if (prompt) {
       addTagsFromText($('watchTagInput').value);
       $('watchTagInput').value = '';
     }
+    if (promptsUrl) {
+      try {
+        const payload = activeFile
+          ? { filename: activeFile, prompt: next }
+          : { default_prompt: next };
+        await fetch(promptsUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      } catch {}
+    }
+    window.dispatchEvent(new Event('sentinel:prompts-synced'));
     markSaved(true);
   });
   prompt.oninput = () => markSaved(false);
@@ -177,6 +191,7 @@ const rawApiUrl = (import.meta.env.VITE_VISION_API_URL || (import.meta.env.DEV ?
 const apiBaseUrl = rawApiUrl ? rawApiUrl.replace(/\/+$/, '').replace(/\/analyze$/i, '') : '';
 const healthUrl = apiBaseUrl ? `${apiBaseUrl}/health` : '';
 const summarizeUrl = apiBaseUrl ? `${apiBaseUrl}/summarize` : '';
+const promptsUrl = apiBaseUrl ? `${apiBaseUrl}/prompts` : '';
 
 let activeLogFilter = 'all';
 let aiSummaryState = null;
@@ -487,6 +502,20 @@ $('alertList')?.addEventListener('click', event => {
   if (!frame || !Array.isArray(frame.toolActions) || !frame.toolActions[actionIndex]) return;
   frame.toolActions.splice(actionIndex, 1);
   saveFrames(frames);
+});
+
+document.querySelectorAll('[data-intel-tab]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const target = btn.dataset.intelTab;
+    document.querySelectorAll('[data-intel-tab]').forEach(t => {
+      const active = t === btn;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('[data-intel-panel]').forEach(panel => {
+      panel.classList.toggle('active', panel.dataset.intelPanel === target);
+    });
+  });
 });
 
 window.addEventListener('storage', e => {

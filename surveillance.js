@@ -8,12 +8,12 @@ $('startInline')?.addEventListener('click', start);
 
 function deriveApiUrls(url) {
   const cleaned = String(url || '').trim().replace(/\/+$/, '');
-  if (!cleaned) return { analyze: '', detect: '' };
+  if (!cleaned) return { analyze: '', detect: '', prompts: '' };
   const base = cleaned.replace(/\/analyze$/i, '');
-  return { analyze: `${base}/analyze`, detect: `${base}/detect` };
+  return { analyze: `${base}/analyze`, detect: `${base}/detect`, prompts: `${base}/prompts` };
 }
 
-const { analyze: analyzeUrl, detect: detectUrl } = deriveApiUrls(
+const { analyze: analyzeUrl, detect: detectUrl, prompts: promptsUrl } = deriveApiUrls(
   import.meta.env.VITE_VISION_API_URL || (import.meta.env.DEV ? 'http://localhost:8000/analyze' : '')
 );
 
@@ -129,11 +129,18 @@ function createThumbnail(sourceCanvas, detections) {
 }
 
 function getOperatorPrompt() {
+  const activeFile = window.__sentinelActiveVideoFile;
+  if (activeFile) {
+    const videoPrompt = (readVideoPrompts()[activeFile] || '').trim();
+    if (videoPrompt) return videoPrompt;
+  }
+  const inputVal = ($('operatorPrompt')?.value || '').trim();
+  if (inputVal) return inputVal;
   try {
     const saved = localStorage.getItem('sentinel-operator-prompt');
     if (saved && saved.trim()) return saved.trim();
   } catch {}
-  return ($('operatorPrompt')?.value || '').trim();
+  return '';
 }
 
 function getWatchTags() {
@@ -392,8 +399,19 @@ $('stopInline')?.addEventListener('click', stop);
 window.__sentinelAnalysisModuleReady = true;
 
 if (video) {
+  video.loop = false;
   video.onloadedmetadata = () => {
-    $('analysisStatus').textContent = `Video ready · ${Math.round(video.duration || 0)} seconds.`;
+    if (!timer) $('analysisStatus').textContent = `Video ready · ${Math.round(video.duration || 0)} seconds.`;
+  };
+  video.onended = () => {
+    stop();
+    if ($('liveBadge')) {
+      $('liveBadge').textContent = 'ENDED';
+      $('liveBadge').classList.remove('active');
+    }
+    if ($('analysisStatus')) {
+      $('analysisStatus').textContent = 'Video ended. Surveillance stopped.';
+    }
   };
   video.onerror = () => {
     const code = video.error?.code;
@@ -451,6 +469,44 @@ function saveVideoPrompt(filename, promptText) {
   if (trimmed) all[filename] = trimmed;
   else delete all[filename];
   try { localStorage.setItem(VIDEO_PROMPTS_KEY, JSON.stringify(all)); } catch {}
+  if (promptsUrl) {
+    fetch(promptsUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename, prompt: trimmed }),
+    }).catch(() => {});
+  }
+  window.dispatchEvent(new Event('sentinel:prompts-synced'));
+}
+
+async function syncPromptsFromServer() {
+  if (!promptsUrl) return;
+  try {
+    const response = await fetch(promptsUrl);
+    if (!response.ok) return;
+    const data = await response.json();
+    if (data && typeof data === 'object') {
+      const serverVideos = data.videos && typeof data.videos === 'object' && !Array.isArray(data.videos)
+        ? data.videos
+        : {};
+      try { localStorage.setItem(VIDEO_PROMPTS_KEY, JSON.stringify(serverVideos)); } catch {}
+      const serverDefault = String(data.default_prompt || '').trim();
+      if (serverDefault) {
+        try { localStorage.setItem('sentinel-operator-prompt', serverDefault); } catch {}
+      }
+      const input = $('operatorPrompt');
+      const savedBadge = $('promptSaved');
+      const isEditing = document.activeElement === input || savedBadge?.classList.contains('unsaved');
+      if (input && !isEditing) {
+        const activeFile = window.__sentinelActiveVideoFile;
+        const activePrompt = activeFile ? (serverVideos[activeFile] || '').trim() : '';
+        if (activePrompt) input.value = activePrompt;
+        else if (serverDefault) input.value = serverDefault;
+      }
+      renderInlineVideoPicker();
+      if ($('videoModal')?.classList.contains('open')) renderVideoLibrary();
+    }
+  } catch {}
 }
 
 function findActiveLibraryItem() {
@@ -476,7 +532,7 @@ function applyPromptToMonitor(promptText) {
   window.dispatchEvent(new CustomEvent('sentinel:prompt-updated', { detail: { prompt: text } }));
 }
 
-function switchVideo(nextUrl, nextTitle, isBlob = false, filename = null) {
+function switchVideo(nextUrl, nextTitle, isBlob = false, filename = null, autoStart = true) {
   stop();
   if (objectUrl) {
     URL.revokeObjectURL(objectUrl);
@@ -484,8 +540,12 @@ function switchVideo(nextUrl, nextTitle, isBlob = false, filename = null) {
   }
   if (isBlob) objectUrl = nextUrl;
   activeVideoUrl = nextUrl;
+  video.loop = false;
   video.src = nextUrl;
+  video.currentTime = 0;
   video.load();
+  $('videoCard')?.classList.remove('no-video');
+  if ($('startInline')) $('startInline').disabled = false;
   if ($('videoTitle')) $('videoTitle').textContent = nextTitle;
   if ($('liveBadge')) {
     $('liveBadge').textContent = 'READY';
@@ -508,6 +568,7 @@ function switchVideo(nextUrl, nextTitle, isBlob = false, filename = null) {
   sessionId = createSessionId();
   frameNo = 0;
   investigationQueue = [];
+  if (autoStart) start();
 }
 
 function isLibraryItemActive(item) {
@@ -523,6 +584,60 @@ function isLibraryItemActive(item) {
 }
 
 syncActiveVideoFile();
+
+function renderInlineVideoPicker() {
+  const grid = $('inlineVideoGrid');
+  const count = $('inlinePickerCount');
+  if (count) {
+    count.textContent = `${videoLibrary.length} video${videoLibrary.length === 1 ? '' : 's'} available · click one to load`;
+  }
+  if (!grid) return;
+  if (!videoLibrary.length) {
+    grid.innerHTML = '<div class="inline-picker-empty">No videos found in the <code>video/</code> folder. Upload one from your device.</div>';
+    return;
+  }
+  const savedPrompts = readVideoPrompts();
+  let fallbackPrompt = ($('operatorPrompt')?.value || '').trim();
+  if (!fallbackPrompt) {
+    try { fallbackPrompt = (localStorage.getItem('sentinel-operator-prompt') || '').trim(); } catch {}
+  }
+  grid.innerHTML = videoLibrary.map((item, idx) => {
+    const savedPrompt = (savedPrompts[item.filename] || '').trim();
+    const displayPrompt = savedPrompt || fallbackPrompt || 'Default monitoring prompt will be used.';
+    const hasCustom = Boolean(savedPrompt);
+    return `<button type="button" class="picker-card" data-inline-select="${idx}" aria-label="Open ${escapeAttr(item.title)}">
+      <div class="picker-thumb">
+        <video src="${escapeAttr(item.url)}#t=0.5" muted playsinline preload="metadata"></video>
+        <span class="picker-ext">${escapeAttr(item.ext)}</span>
+      </div>
+      <div class="picker-body">
+        <div class="picker-title-row">
+          <strong class="picker-title" title="${escapeAttr(item.title)}">${escapeAttr(item.title)}</strong>
+          <span class="picker-badge${hasCustom ? ' is-custom' : ''}">${hasCustom ? 'PROMPT' : 'DEFAULT'}</span>
+        </div>
+        <p class="picker-prompt">${escapeAttr(displayPrompt)}</p>
+        <span class="picker-cta">Open feed →</span>
+      </div>
+    </button>`;
+  }).join('');
+}
+
+$('inlineVideoGrid')?.addEventListener('click', event => {
+  const card = event.target.closest('[data-inline-select]');
+  if (!card) return;
+  const idx = Number(card.dataset.inlineSelect);
+  const item = videoLibrary[idx];
+  if (!item) return;
+  switchVideo(item.url, item.title, false, item.filename);
+});
+
+$('inlineUploadBtn')?.addEventListener('click', () => {
+  videoFile?.click();
+});
+
+renderInlineVideoPicker();
+window.addEventListener('sentinel:prompts-synced', renderInlineVideoPicker);
+syncPromptsFromServer();
 
 function renderVideoLibrary() {
   const grid = $('videoLibraryGrid');
