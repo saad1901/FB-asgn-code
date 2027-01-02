@@ -42,6 +42,26 @@ function readWatchTags() {
 function saveWatchTags(tags) {
   const unique = [...new Set(tags.map(t => String(t).trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean))].slice(0, 30);
   try { localStorage.setItem('sentinel-watch-tags', JSON.stringify(unique)); } catch {}
+  const activeFile = window.__sentinelActiveVideoFile || null;
+  if (activeFile) {
+    try {
+      const all = JSON.parse(localStorage.getItem('sentinel-video-tags') || '{}');
+      const map = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+      map[activeFile] = unique;
+      localStorage.setItem('sentinel-video-tags', JSON.stringify(map));
+    } catch {}
+  }
+  if (promptsUrl) {
+    const payload = activeFile
+      ? { filename: activeFile, tags: unique }
+      : { default_tags: unique };
+    fetch(promptsUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+  }
+  window.dispatchEvent(new Event('sentinel:prompts-synced'));
   return unique;
 }
 
@@ -88,9 +108,10 @@ if (prompt) {
     }
     if (promptsUrl) {
       try {
+        const currentTags = readWatchTags();
         const payload = activeFile
-          ? { filename: activeFile, prompt: next }
-          : { default_prompt: next };
+          ? { filename: activeFile, prompt: next, tags: currentTags }
+          : { default_prompt: next, default_tags: currentTags };
         await fetch(promptsUrl, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -171,6 +192,7 @@ $('tagSuggestions')?.addEventListener('click', event => {
 });
 
 renderWatchTags();
+window.addEventListener('sentinel:tags-updated', renderWatchTags);
 
 function swatchFor(color) {
   const key = String(color || '').trim().toLowerCase();

@@ -41,23 +41,35 @@ DEFAULT_OPERATOR_PROMPT = (
 )
 
 
+DEFAULT_WATCH_TAGS = ["car", "person"]
+
+
 def read_prompts_file() -> dict[str, Any]:
     if not PROMPTS_FILE.exists():
-        return {"default_prompt": DEFAULT_OPERATOR_PROMPT, "videos": {}}
+        return {"default_prompt": DEFAULT_OPERATOR_PROMPT, "default_tags": list(DEFAULT_WATCH_TAGS), "videos": {}}
     try:
         data = json.loads(PROMPTS_FILE.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
-            return {"default_prompt": DEFAULT_OPERATOR_PROMPT, "videos": {}}
+            return {"default_prompt": DEFAULT_OPERATOR_PROMPT, "default_tags": list(DEFAULT_WATCH_TAGS), "videos": {}}
         default_prompt = str(data.get("default_prompt") or DEFAULT_OPERATOR_PROMPT).strip() or DEFAULT_OPERATOR_PROMPT
+        raw_default_tags = data.get("default_tags")
+        default_tags = normalize_tags(raw_default_tags) if isinstance(raw_default_tags, list) else list(DEFAULT_WATCH_TAGS)
         raw_videos = data.get("videos")
-        videos = (
-            {str(k): str(v).strip() for k, v in raw_videos.items() if str(k).strip() and str(v).strip()}
-            if isinstance(raw_videos, dict)
-            else {}
-        )
-        return {"default_prompt": default_prompt, "videos": videos}
+        videos: dict[str, dict[str, Any]] = {}
+        if isinstance(raw_videos, dict):
+            for k, v in raw_videos.items():
+                fname = Path(str(k)).name.strip()
+                if not fname:
+                    continue
+                if isinstance(v, dict):
+                    prompt_val = str(v.get("prompt") or "").strip()
+                    tags_val = normalize_tags(v.get("tags")) if isinstance(v.get("tags"), list) else list(default_tags)
+                    videos[fname] = {"prompt": prompt_val, "tags": tags_val}
+                elif isinstance(v, str):
+                    videos[fname] = {"prompt": v.strip(), "tags": list(default_tags)}
+        return {"default_prompt": default_prompt, "default_tags": default_tags, "videos": videos}
     except (OSError, ValueError):
-        return {"default_prompt": DEFAULT_OPERATOR_PROMPT, "videos": {}}
+        return {"default_prompt": DEFAULT_OPERATOR_PROMPT, "default_tags": list(DEFAULT_WATCH_TAGS), "videos": {}}
 
 
 def write_prompts_file(data: dict[str, Any]) -> None:
@@ -68,8 +80,10 @@ def write_prompts_file(data: dict[str, Any]) -> None:
 
 class PromptsUpdateRequest(BaseModel):
     default_prompt: str | None = Field(default=None, max_length=6000)
+    default_tags: list[str] | None = Field(default=None, max_length=30)
     filename: str | None = Field(default=None, max_length=255)
     prompt: str | None = Field(default=None, max_length=6000)
+    tags: list[str] | None = Field(default=None, max_length=30)
 
 def resolve_model_path() -> str:
     configured = (os.getenv("YOLO_MODEL") or "yolo26n.pt").strip()
@@ -371,15 +385,24 @@ async def update_prompts(request: PromptsUpdateRequest):
             cleaned_default = request.default_prompt.strip()
             if cleaned_default:
                 data["default_prompt"] = cleaned_default
+        if request.default_tags is not None:
+            data["default_tags"] = normalize_tags(request.default_tags)
         if request.filename is not None:
             fname = Path(request.filename).name.strip()
             if not fname:
                 raise HTTPException(400, "Invalid video filename.")
-            cleaned_prompt = (request.prompt or "").strip()
-            if cleaned_prompt:
-                data["videos"][fname] = cleaned_prompt
+            existing = data["videos"].get(fname)
+            if isinstance(existing, dict):
+                entry = {"prompt": str(existing.get("prompt") or ""), "tags": list(existing.get("tags") or [])}
+            elif isinstance(existing, str):
+                entry = {"prompt": existing, "tags": list(data["default_tags"])}
             else:
-                data["videos"].pop(fname, None)
+                entry = {"prompt": "", "tags": list(data["default_tags"])}
+            if request.prompt is not None:
+                entry["prompt"] = request.prompt.strip()
+            if request.tags is not None:
+                entry["tags"] = normalize_tags(request.tags)
+            data["videos"][fname] = entry
         write_prompts_file(data)
         return data
 

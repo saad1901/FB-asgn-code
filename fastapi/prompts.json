@@ -1,4 +1,30 @@
 {
   "default_prompt": "Monitor this camera feed for anything relevant to the watch tags and these instructions. Describe what is clearly visible—objects, colors, counts, actions, and any readable text. Log notable events using the available tools. Raise a security alert only when a clear concern or rule in these instructions is visibly satisfied, including the frame time and visual evidence. Do not guess details that are not visible.",
-  "videos": {}
+  "default_tags": [
+    "car",
+    "person"
+  ],
+  "videos": {
+    "15fps-surveillance-video.mp4": {
+      "prompt": "Monitor this camera feed for anything relevant to the watch tags and these instructions. Describe what is clearly visible—objects, colors, counts, actions, and any readable text. Log notable events using the available tools. Raise a security alert only when a clear concern or rule in these instructions is visibly satisfied, including the frame time and visual evidence. Do not guess details that are not visible.",
+      "tags": [
+        "car",
+        "person"
+      ]
+    },
+    "17189410_1080_1920_60fps.mp4": {
+      "prompt": "Monitor this camera feed for anything relevant to the watch tags and these instructions. Describe what is clearly visible—objects, colors, counts, actions, and any readable text. Log notable events using the available tools. Raise a security alert only when a clear concern or rule in these instructions is visibly satisfied, including the frame time and visual evidence. Do not guess details that are not visible.",
+      "tags": [
+        "car",
+        "person"
+      ]
+    },
+    "facility-surveillance-joined.mp4": {
+      "prompt": "Monitor this camera feed for anything relevant to the watch tags and these instructions. Describe what is clearly visible—objects, colors, counts, actions, and any readable text. Log notable events using the available tools. Raise a security alert only when a clear concern or rule in these instructions is visibly satisfied, including the frame time and visual evidence. Do not guess details that are not visible.",
+      "tags": [
+        "car",
+        "person"
+      ]
+    }
+  }
 }
